@@ -96,7 +96,9 @@ function render(){
     `<div class="card" data-id="${esc(r.ID)}"><b>${esc(c.title(r))}</b><small>${esc(c.sub(r))}</small>${c.extra && c.extra(r) ? '<small>'+esc(c.extra(r))+'</small>' : ''}</div>`
   ).join('') : '<div class="empty">Nothing here yet. Tap +</div>';
 }
-
+new MutationObserver(() =>
+  document.querySelectorAll('#fields input[type=number]').forEach(i => i.step = 'any')
+).observe($('fields'), {childList:true});
 function drawTabs(){
   $('tabs').innerHTML = Object.keys(CFG).map(t => `<button class="${t===tab?'on':''}" data-t="${t}">${t}</button>`).join('');
 }
