@@ -139,7 +139,56 @@ $('form').onsubmit = async e => {
   } catch(err){ tg.showAlert('Network error. Try again.'); }
   $('save').disabled = false; $('save').textContent = 'Save';
 };
+let dash = null;
 
+function drawTabs(){
+  $('tabs').innerHTML = [...Object.keys(CFG),'Dashboard'].map(t =>
+    `<button class="${t===tab?'on':''}" data-t="${t}">${t==='Dashboard'?'Stats':t}</button>`).join('');
+}
+
+async function loadDash(){
+  const r = await api({action:'dashboard'});
+  if (!r.ok){ if (r.error === 'unauthorized') return denied(); dash = {error:r.error}; }
+  else dash = r;
+  if (tab === 'Dashboard') render();
+}
+
+async function load(t){
+  if (t === 'Dashboard') return loadDash();
+  const r = await api({action:'list', tab:t});
+  if (!r.ok){ if (r.error === 'unauthorized') return denied(); tg.showAlert(r.error); return; }
+  data[t] = r.rows; if (t === tab) render();
+}
+
+function render(){
+  const isD = tab === 'Dashboard';
+  $('add').style.display = isD ? 'none' : 'block';
+  $('search').style.display = isD ? 'none' : 'block';
+  if (isD) return renderDash();
+  const c = CFG[tab], q = $('search').value.toLowerCase();
+  const rows = data[tab].filter(r => JSON.stringify(r).toLowerCase().includes(q)).reverse();
+  $('list').innerHTML = rows.length ? rows.map(r =>
+    `<div class="card" data-id="${esc(r.ID)}"><b>${esc(c.title(r))}</b><small>${esc(c.sub(r))}</small>${c.extra && c.extra(r) ? '<small>'+esc(c.extra(r))+'</small>' : ''}</div>`
+  ).join('') : '<div class="empty">Nothing here yet. Tap +</div>';
+}
+
+function renderDash(){
+  if (!dash){ $('list').innerHTML = '<div class="empty">Loading...</div>'; return; }
+  if (dash.error){ $('list').innerHTML = `<div class="empty">${esc(dash.error)}</div>`; return; }
+  const n = x => Number(x||0).toLocaleString();
+  const box = (t, html) => `<div class="dc" style="background:var(--card);margin:8px 12px;padding:12px;border-radius:12px"><b>${esc(t)}</b>${html}</div>`;
+  const line = (a,b) => `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  let h = box('This month ('+dash.month+')',
+    line('New leads', dash.newLeads) + line('Visits', dash.visitsMonth) +
+    line('Closings', dash.closingsMonth) + line('Down payments (ETB)', n(dash.downMonth)));
+  h += box('Pipeline', Object.entries(dash.byStatus).map(([k,v]) => line(k,v)).join('') + line('Lead to closing rate', dash.rate+'%'));
+  h += box('Inventory', Object.entries(dash.inventory).map(([k,v]) => line(k,v)).join(''));
+  h += box('Agents', dash.agents.map(a => line(a.name, `${a.leads} leads · ${a.visits} visits · ${a.closings} closed`)).join(''));
+  h += box('Stuck leads ('+dash.stuckTotal+')', dash.stuck.length
+    ? dash.stuck.map(l => line(l.name+' · '+l.agent, l.reason)).join('')
+    : '<div style="margin-top:6px;color:var(--hint)">None</div>');
+  $('list').innerHTML = h;
+}
 drawTabs();
 async function openForm(rec){
   const need = CFG[tab].fields.filter(f => f[1] === 'ref').map(f => f[2]);
