@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>APEX CRM</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2481cc);--btx:var(--tg-theme-button-text-color,#fff);--card:var(--tg-theme-secondary-bg-color,#f2f2f5)}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:80px}
+#tabs{display:flex;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--card)}
+#tabs button{flex:1;padding:12px 4px;border:0;background:none;color:var(--hint);font-size:14px}
+#tabs button.on{color:var(--btn);font-weight:600;border-bottom:2px solid var(--btn)}
+#search{width:calc(100% - 24px);margin:12px;padding:10px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--tx);font-size:16px}
+.card{background:var(--card);margin:8px 12px;padding:12px;border-radius:12px}
+.card b{display:block;font-size:16px}
+.card small{color:var(--hint);display:block;margin-top:4px}
+.empty{text-align:center;color:var(--hint);margin:40px}
+#add{position:fixed;right:16px;bottom:20px;width:56px;height:56px;border-radius:50%;border:0;background:var(--btn);color:var(--btx);font-size:30px}
+#modal{display:none;position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:10;padding:16px}
+label{display:block;margin:10px 0;font-size:13px;color:var(--hint)}
+input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--tx)}
+.row{display:flex;gap:8px;margin-top:16px}
+.row button{flex:1;padding:12px;border-radius:10px;border:0;font-size:16px;background:var(--card);color:var(--tx)}
+.row button.p{background:var(--btn);color:var(--btx)}
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<input id="search" placeholder="Search...">
+<div id="list"></div>
+<button id="add">+</button>
+<div id="modal">
+  <h3 id="ftitle"></h3>
+  <form id="form"><div id="fields"></div>
+    <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit" class="p" id="save">Save</button></div>
+  </form>
+</div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxlAB0S_nnZ4dcysfBQ0bakE5cF-CeAqZa3QO7551_Iy_GfbQ_t0Md2hpU5HFijg-8Isw/exec';
+
+const tg = Telegram.WebApp; tg.ready(); tg.expand();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const LEAD_ST = ['New','Contacted','Visit Scheduled','Visited','Negotiating','Closed','Lost'];
+const PROD_ST = ['Available','Reserved','Sold'];
+
+const CFG = {
+  Products:{ fields:[['Project','text'],['Unit','text'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
+    title:r=>`${r.Project} - ${r.Unit}`, sub:r=>`${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
+  Leads:{ fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
+    title:r=>r.Name, sub:r=>`${r.Phone} · ${r.Status}`, extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:'' },
+  Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
+    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
+  Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
+    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
+};
+const OPTIONAL = ['Next_Followup','Source','Notes','Outcome'];
+
+let tab = 'Leads', data = {Products:[],Leads:[],Visits:[],Closings:[]}, editing = null;
+
+function name(t, id){
+  const x = data[t].find(r => String(r.ID) === String(id));
+  if (!x) return id;
+  return t === 'Leads' ? x.Name : `${x.Project} - ${x.Unit}`;
+}
+
+async function api(body){
+  const res = await fetch(API_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify({...body, initData: tg.initData})
+  });
+  return res.json();
+}
+
+function denied(){
+  const id = tg.initDataUnsafe?.user?.id;
+  $('list').innerHTML = `<div class="empty">Access denied.<br>${id ? 'Send this ID to your supervisor:<br><b>'+id+'</b>' : 'Open this app from Telegram.'}</div>`;
+  $('add').style.display = 'none';
+}
+
+async function load(t){
+  const r = await api({action:'list', tab:t});
+  if (!r.ok){ if (r.error === 'unauthorized') return denied(); tg.showAlert(r.error); return; }
+  data[t] = r.rows; if (t === tab) render();
+}
+
+function render(){
+  const c = CFG[tab], q = $('search').value.toLowerCase();
+  const rows = data[tab].filter(r => JSON.stringify(r).toLowerCase().includes(q)).reverse();
+  $('list').innerHTML = rows.length ? rows.map(r =>
+    `<div class="card" data-id="${esc(r.ID)}"><b>${esc(c.title(r))}</b><small>${esc(c.sub(r))}</small>${c.extra && c.extra(r) ? '<small>'+esc(c.extra(r))+'</small>' : ''}</div>`
+  ).join('') : '<div class="empty">Nothing here yet. Tap +</div>';
+}
+
+function drawTabs(){
+  $('tabs').innerHTML = Object.keys(CFG).map(t => `<button class="${t===tab?'on':''}" data-t="${t}">${t}</button>`).join('');
+}
+
+function openForm(rec){
+  editing = rec || null;
+  const c = CFG[tab];
+  $('ftitle').textContent = (rec ? 'Edit ' : 'New ') + tab.replace(/s$/,'');
+  $('fields').innerHTML = c.fields.map(([k,t,o]) => {
+    const v = rec ? rec[k] : '';
+    const req = OPTIONAL.includes(k) ? '' : 'required';
+    let input;
+    if (t === 'select') input = `<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+    else if (t === 'ref') input = `<select name="${k}" ${req}>${data[o].map(x=>`<option value="${esc(x.ID)}" ${x.ID==v?'selected':''}>${esc(name(o,x.ID))}</option>`).join('')}</select>`;
+    else if (t === 'textarea') input = `<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
+    else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
+    return `<label>${k.replace(/_/g,' ')}${input}</label>`;
+  }).join('');
+  $('modal').style.display = 'block';
+}
+const closeForm = () => { $('modal').style.display = 'none'; };
+
+$('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; drawTabs(); render(); load(t); };
+$('search').oninput = render;
+$('add').onclick = () => openForm();
+$('cancel').onclick = closeForm;
+$('list').onclick = e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  openForm(data[tab].find(r => String(r.ID) === card.dataset.id));
+};
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const d = {}; new FormData($('form')).forEach((v,k) => d[k] = v);
+  $('save').disabled = true; $('save').textContent = 'Saving...';
+  try {
+    const r = editing ? await api({action:'update', tab, id:editing.ID, data:d})
+                      : await api({action:'add', tab, data:d});
+    if (!r.ok) tg.showAlert(r.error);
+    else { closeForm(); await load(tab); }
+  } catch(err){ tg.showAlert('Network error. Try again.'); }
+  $('save').disabled = false; $('save').textContent = 'Save';
+};
+
+drawTabs();
+if (!tg.initData) denied();
+else { load('Products'); load('Visits'); load('Closings'); load('Leads'); }
+</script>
+</body>
+</html>
+
