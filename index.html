@@ -182,7 +182,7 @@ function renderDash(){
   const line = (a,b) => `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
   let h = box('This month ('+dash.month+')',
     line('New leads', dash.newLeads) + line('Visits', dash.visitsMonth) +
-    line('Closings', dash.closingsMonth) + line('Down payments (ETB)', n(dash.downMonth)));
+    line('Closings', dash.closingsMonth) + line('Total sales (ETB)', n(dash.salesMonth)), n(dash.downMonth)));
   h += box('Pipeline', Object.entries(dash.byStatus).map(([k,v]) => line(k,v)).join('') + line('Lead to closing rate', dash.rate+'%'));
   h += box('Inventory', Object.entries(dash.inventory).map(([k,v]) => line(k,v)).join(''));
   h += box('Agents', dash.agents.map(a => line(a.name, `${a.leads} leads · ${a.visits} visits · ${a.closings} closed`)).join(''));
