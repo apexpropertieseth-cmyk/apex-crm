@@ -141,6 +141,26 @@ $('form').onsubmit = async e => {
 };
 
 drawTabs();
+async function openForm(rec){
+  const need = CFG[tab].fields.filter(f => f[1] === 'ref').map(f => f[2]);
+  for (const t of need) await load(t);
+  const missing = need.find(t => !data[t].length);
+  if (missing){ tg.showAlert('Add at least one ' + (missing === 'Leads' ? 'lead' : 'product') + ' first.'); return; }
+  editing = rec || null;
+  const c = CFG[tab];
+  $('ftitle').textContent = (rec ? 'Edit ' : 'New ') + tab.replace(/s$/,'');
+  $('fields').innerHTML = c.fields.map(([k,t,o]) => {
+    const v = rec ? rec[k] : '';
+    const req = OPTIONAL.includes(k) ? '' : 'required';
+    let input;
+    if (t === 'select') input = `<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+    else if (t === 'ref') input = `<select name="${k}" ${req}>${data[o].map(x=>`<option value="${esc(x.ID)}" ${x.ID==v?'selected':''}>${esc(name(o,x.ID))}</option>`).join('')}</select>`;
+    else if (t === 'textarea') input = `<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
+    else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
+    return `<label>${k.replace(/_/g,' ')}${input}</label>`;
+  }).join('');
+  $('modal').style.display = 'block';
+}
 if (!tg.initData) denied();
 else { load('Products'); load('Visits'); load('Closings'); load('Leads'); }
 </script>
