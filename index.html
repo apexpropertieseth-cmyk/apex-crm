@@ -47,10 +47,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 
 const LEAD_ST = ['New','Contacted','Visit Scheduled','Visited','Negotiating','Closed','Lost'];
 const PROD_ST = ['Available','Reserved','Sold'];
-
+const UNIT_TYPES = ['Studio','1 Bedroom','2 Bedroom','3 Bedroom','Penthouse','Villa','Building'];
 const CFG = {
-  Products:{ fields:[['Project','text'],['Unit','text'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
-    title:r=>`${r.Project} - ${r.Unit}`, sub:r=>`${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
+  Products:{ fields:[['Project','text'],['Unit','select',UNIT_TYPES],['Floor','number'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
+    title:r=>`${r.Project} - ${r.Unit}`, sub:r=>`${r.Floor!==''&&r.Floor!==undefined?'Floor '+r.Floor+' · ':''}${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
   Leads:{ fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
     title:r=>r.Name, sub:r=>`${r.Phone} · ${r.Status}`, extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:'' },
   Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
@@ -58,7 +58,7 @@ const CFG = {
   Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
     title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
 };
-const OPTIONAL = ['Next_Followup','Source','Notes','Outcome'];
+const OPTIONAL = ['Next_Followup','Source','Notes','Outcome','Floor'];
 
 let tab = 'Leads', data = {Products:[],Leads:[],Visits:[],Closings:[]}, editing = null;
 
