@@ -24,6 +24,8 @@ input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font-
 .row{display:flex;gap:8px;margin-top:16px}
 .row button{flex:1;padding:12px;border-radius:10px;border:0;font-size:16px;background:var(--card);color:var(--tx)}
 .row button.p{background:var(--btn);color:var(--btx)}
+.dc{background:var(--card);margin:8px 12px;padding:12px;border-radius:12px}
+.dl{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -32,127 +34,63 @@ input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font-
 <div id="list"></div>
 <button id="add">+</button>
 <div id="modal">
-  <h3 id="ftitle"></h3>
-  <form id="form"><div id="fields"></div>
-    <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit" class="p" id="save">Save</button></div>
-  </form>
+  <h3 id="ftitle"></h3>
+  <form id="form"><div id="fields"></div>
+    <div class="row"><button type="button" id="cancel">Cancel</button><button type="submit" class="p" id="save">Save</button></div>
+  </form>
 </div>
 
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbxlAB0S_nnZ4dcysfBQ0bakE5cF-CeAqZa3QO7551_Iy_GfbQ_t0Md2hpU5HFijg-8Isw/exec';
+window.onerror = function(m, s, l){
+  document.getElementById('list').innerHTML = '<div style="padding:20px;color:#c00">Error: ' + m + ' (line ' + l + ')</div>';
+};
+</script>
 
-const tg = window.Telegram?.WebApp;
+<script>
+const API_URL = 'PASTE_EXEC_URL_HERE';
 
-if (!tg) {
-  document.body.innerHTML =
-    '<h3 style="padding:20px">Please open APEX CRM inside Telegram.</h3>';
-  throw new Error('Telegram WebApp not initialized');
-}
-
-tg.ready();
-tg.expand();
+const tg = Telegram.WebApp; tg.ready(); tg.expand();
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const LEAD_ST = ['New','Contacted','Visit Scheduled','Visited','Negotiating','Closed','Lost'];
 const PROD_ST = ['Available','Reserved','Sold'];
 const UNIT_TYPES = ['Studio','1 Bedroom','2 Bedroom','3 Bedroom','Penthouse','Villa','Building'];
+
 const CFG = {
-  Products:{ fields:[['Project','text'],['Unit','select',UNIT_TYPES],['Floor','number'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
-    title:r=>`${r.Project} - ${r.Unit}`, sub:r=>`${r.Floor!==''&&r.Floor!==undefined?'Floor '+r.Floor+' · ':''}${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
-  Leads:{ fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
-    title:r=>r.Name, sub:r=>`${r.Phone} · ${r.Status}`, extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:'' },
-  Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
-    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
-  Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
-    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
+  Products:{ fields:[['Project','text'],['Unit','select',UNIT_TYPES],['Floor','number'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
+    title:r=>`${r.Project} - ${r.Unit}`,
+    sub:r=>`${(r.Floor!==''&&r.Floor!==undefined)?'Floor '+r.Floor+' · ':''}${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
+  Leads:{ fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
+    title:r=>r.Name, sub:r=>`${r.Phone} · ${r.Status}`, extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:'' },
+  Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
+    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
+  Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
+    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
 };
 const OPTIONAL = ['Next_Followup','Source','Notes','Outcome','Floor'];
 
-let tab = 'Leads', data = {Products:[],Leads:[],Visits:[],Closings:[]}, editing = null;
+let tab = 'Leads', data = {Products:[],Leads:[],Visits:[],Closings:[]}, editing = null, dash = null;
 
 function name(t, id){
-  const x = data[t].find(r => String(r.ID) === String(id));
-  if (!x) return id;
-  return t === 'Leads' ? x.Name : `${x.Project} - ${x.Unit}`;
+  const x = data[t].find(r => String(r.ID) === String(id));
+  if (!x) return id;
+  return t === 'Leads' ? x.Name : `${x.Project} - ${x.Unit}`;
 }
 
-async function api(body) {
+async function api(body){
   const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8'
-    },
-    body: JSON.stringify({
-      ...body,
-      initData: tg.initData
-    })
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify({...body, initData: tg.initData})
   });
-
-  const responseText = await res.text();
-
-  let result;
-
-  try {
-    result = JSON.parse(responseText);
-  } catch (error) {
-    throw new Error(
-      'Server did not return valid JSON: ' + responseText.substring(0, 200)
-    );
-  }
-
-  if (!res.ok) {
-    throw new Error('Server error: ' + res.status);
-  }
-
-  return result;
+  return res.json();
 }
 
 function denied(){
-  const id = tg.initDataUnsafe?.user?.id;
-  $('list').innerHTML = `<div class="empty">Access denied.<br>${id ? 'Send this ID to your supervisor:<br><b>'+id+'</b>' : 'Open this app from Telegram.'}</div>`;
-  $('add').style.display = 'none';
-}
-
-
-new MutationObserver(() =>
-  document.querySelectorAll('#fields input[type=number]').forEach(i => i.step = 'any')
-).observe($('fields'), {childList:true});
-
-const closeForm = () => { $('modal').style.display = 'none'; };
-
-$('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; drawTabs(); render(); load(t); };
-$('search').oninput = render;
-$('add').onclick = () => openForm();
-$('cancel').onclick = closeForm;
-$('list').onclick = e => {
-  const card = e.target.closest('.card'); if (!card) return;
-  openForm(data[tab].find(r => String(r.ID) === card.dataset.id));
-};
-$('form').onsubmit = async e => {
-  e.preventDefault();
-  const d = {}; new FormData($('form')).forEach((v,k) => d[k] = v);
-  $('save').disabled = true; $('save').textContent = 'Saving...';
-  try {
-    const r = editing ? await api({action:'update', tab, id:editing.ID, data:d})
-                      : await api({action:'add', tab, data:d});
-    if (!r.ok) tg.showAlert(r.error);
-    else { closeForm(); await load(tab); }
-  } catch(err){ tg.showAlert('Network error. Try again.'); }
-  $('save').disabled = false; $('save').textContent = 'Save';
-};
-let dash = null;
-
-function drawTabs(){
-  $('tabs').innerHTML = [...Object.keys(CFG),'Dashboard'].map(t =>
-    `<button class="${t===tab?'on':''}" data-t="${t}">${t==='Dashboard'?'Stats':t}</button>`).join('');
-}
-
-async function loadDash(){
-  const r = await api({action:'dashboard'});
-  if (!r.ok){ if (r.error === 'unauthorized') return denied(); dash = {error:r.error}; }
-  else dash = r;
-  if (tab === 'Dashboard') render();
+  const id = tg.initDataUnsafe?.user?.id;
+  $('list').innerHTML = `<div class="empty">Access denied.<br>${id ? 'Send this ID to your supervisor:<br><b>'+id+'</b>' : 'Open this app from Telegram.'}</div>`;
+  $('add').style.display = 'none';
 }
 
 async function load(t){
@@ -160,6 +98,13 @@ async function load(t){
   const r = await api({action:'list', tab:t});
   if (!r.ok){ if (r.error === 'unauthorized') return denied(); tg.showAlert(r.error); return; }
   data[t] = r.rows; if (t === tab) render();
+}
+
+async function loadDash(){
+  const r = await api({action:'dashboard'});
+  if (!r.ok){ if (r.error === 'unauthorized') return denied(); dash = {error:r.error}; }
+  else dash = r;
+  if (tab === 'Dashboard') render();
 }
 
 function render(){
@@ -178,15 +123,11 @@ function renderDash(){
   if (!dash){ $('list').innerHTML = '<div class="empty">Loading...</div>'; return; }
   if (dash.error){ $('list').innerHTML = `<div class="empty">${esc(dash.error)}</div>`; return; }
   const n = x => Number(x||0).toLocaleString();
-  const box = (t, html) => `<div class="dc" style="background:var(--card);margin:8px 12px;padding:12px;border-radius:12px"><b>${esc(t)}</b>${html}</div>`;
-  const line = (a,b) => `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  const line = (a,b) => `<div class="dl"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  const box = (t, html) => `<div class="dc"><b>${esc(t)}</b>${html}</div>`;
   let h = box('This month ('+dash.month+')',
     line('New leads', dash.newLeads) + line('Visits', dash.visitsMonth) +
-    let h = box('This month ('+dash.month+')',
-  line('New leads', dash.newLeads) + line('Visits', dash.visitsMonth) +
-  line('Closings', dash.closingsMonth) +
-  line('Total sales (ETB)', n(dash.salesMonth)) +
-  line('Down payments (ETB)', n(dash.downMonth)));
+    line('Closings', dash.closingsMonth) + line('Total sales (ETB)', n(dash.salesMonth)));
   h += box('Pipeline', Object.entries(dash.byStatus).map(([k,v]) => line(k,v)).join('') + line('Lead to closing rate', dash.rate+'%'));
   h += box('Inventory', Object.entries(dash.inventory).map(([k,v]) => line(k,v)).join(''));
   h += box('Agents', dash.agents.map(a => line(a.name, `${a.leads} leads · ${a.visits} visits · ${a.closings} closed`)).join(''));
@@ -195,7 +136,12 @@ function renderDash(){
     : '<div style="margin-top:6px;color:var(--hint)">None</div>');
   $('list').innerHTML = h;
 }
-drawTabs();
+
+function drawTabs(){
+  $('tabs').innerHTML = [...Object.keys(CFG),'Dashboard'].map(t =>
+    `<button class="${t===tab?'on':''}" data-t="${t}">${t==='Dashboard'?'Stats':t}</button>`).join('');
+}
+
 async function openForm(rec){
   const need = CFG[tab].fields.filter(f => f[1] === 'ref').map(f => f[2]);
   for (const t of need) await load(t);
@@ -214,11 +160,39 @@ async function openForm(rec){
     else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
     return `<label>${k.replace(/_/g,' ')}${input}</label>`;
   }).join('');
+  document.querySelectorAll('#fields input[type=number]').forEach(i => { i.step = 'any'; });
+  document.querySelectorAll('#fields input[type=tel]').forEach(i => {
+    i.pattern = '09[0-9]{8}'; i.maxLength = 10; i.inputMode = 'numeric';
+    i.placeholder = '09XXXXXXXX'; i.title = '10 digits starting with 09';
+  });
   $('modal').style.display = 'block';
 }
+const closeForm = () => { $('modal').style.display = 'none'; };
+
+$('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; drawTabs(); render(); load(t); };
+$('search').oninput = render;
+$('add').onclick = () => openForm();
+$('cancel').onclick = closeForm;
+$('list').onclick = e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  openForm(data[tab].find(r => String(r.ID) === card.dataset.id));
+};
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const d = {}; new FormData($('form')).forEach((v,k) => d[k] = v);
+  $('save').disabled = true; $('save').textContent = 'Saving...';
+  try {
+    const r = editing ? await api({action:'update', tab, id:editing.ID, data:d})
+                      : await api({action:'add', tab, data:d});
+    if (!r.ok) tg.showAlert(r.error);
+    else { closeForm(); await load(tab); }
+  } catch(err){ tg.showAlert('Network error. Try again.'); }
+  $('save').disabled = false; $('save').textContent = 'Save';
+};
+
+drawTabs();
 if (!tg.initData) denied();
 else { load('Products'); load('Visits'); load('Closings'); load('Leads'); }
 </script>
 </body>
 </html>
-
