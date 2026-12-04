@@ -9,8 +9,8 @@
 :root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2481cc);--btx:var(--tg-theme-button-text-color,#fff);--card:var(--tg-theme-secondary-bg-color,#f2f2f5)}
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:80px}
-#tabs{display:flex;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--card)}
-#tabs button{flex:1;padding:12px 4px;border:0;background:none;color:var(--hint);font-size:14px}
+#tabs{display:flex;overflow-x:auto;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--card)}
+#tabs button{flex:0 0 auto;padding:12px 14px;border:0;background:none;color:var(--hint);font-size:14px;white-space:nowrap}
 #tabs button.on{color:var(--btn);font-weight:600;border-bottom:2px solid var(--btn)}
 #search{width:calc(100% - 24px);margin:12px;padding:10px;border-radius:10px;border:1px solid var(--card);background:var(--card);color:var(--tx);font-size:16px}
 .card{background:var(--card);margin:8px 12px;padding:12px;border-radius:12px}
@@ -59,25 +59,52 @@ const LEAD_ST = ['New','Contacted','Visit Scheduled','Visited','Negotiating','Cl
 const PROD_ST = ['Available','Reserved','Sold'];
 const REQ_ST = ['Open','Searching','Offered','Closed','Cancelled'];
 const UNIT_TYPES = ['Studio','1 Bedroom','2 Bedroom','3 Bedroom','Penthouse','Villa','Building'];
+const DONE = ['Closed','Cancelled'];
 
 const CFG = {
-  Products:{ fields:[['Project','text'],['Unit','select',UNIT_TYPES],['Floor','number'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
+  Products:{
+    fields:[['Project','text'],['Unit','select',UNIT_TYPES],['Floor','number'],['Size_sqm','number'],['Price','number'],['Status','select',PROD_ST]],
     title:r=>`${r.Project} - ${r.Unit}`,
-    sub:r=>`${(r.Floor!==''&&r.Floor!==undefined)?'Floor '+r.Floor+' · ':''}${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}` },
-  Leads:{ fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
-    title:r=>r.Name, sub:r=>`${r.Phone} · ${r.Status}`, extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:'' },
-  Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
-    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
-  Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
-    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() },
-  Requests:{ fields:[['Agent_Name','text'],['Unit_Type','select',['Any',...UNIT_TYPES]],['Budget','number'],['Location','text'],['Details','textarea'],['Status','select',REQ_ST],['Next_Reminder','date'],['Close_Reason','text'],['Notes','textarea']],
+    sub:r=>`${(r.Floor!==''&&r.Floor!==undefined)?'Floor '+r.Floor+' · ':''}${r.Size_sqm} sqm · ${Number(r.Price).toLocaleString()} ETB · ${r.Status}`
+  },
+  Leads:{
+    fields:[['Name','text'],['Phone','tel'],['Source','text'],['Status','select',LEAD_ST],['Next_Followup','date'],['Notes','textarea']],
+    title:r=>r.Name,
+    sub:r=>`${r.Phone} · ${r.Status}`,
+    extra:r=>r.Next_Followup?'Follow-up: '+r.Next_Followup:''
+  },
+  Visits:{
+    fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
+    title:r=>name('Leads',r.Lead_ID),
+    sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`,
+    extra:r=>r.Outcome
+  },
+  Closings:{
+    fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
+    title:r=>name('Leads',r.Lead_ID),
+    sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`,
+    extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString()
+  },
+  Requests:{
+    fields:[['Agent_Name','text'],['Unit_Type','select',['Any',...UNIT_TYPES]],['Budget','number'],['Location','text'],['Details','textarea'],['Status','select',REQ_ST],['Next_Reminder','date'],['Close_Reason','text'],['Notes','textarea']],
     title:r=>`${r.Unit_Type||'Request'}${r.Location?' · '+r.Location:''}`,
     sub:r=>`${r.Agent_Name||'?'} · ${r.Status}${r.Budget?' · up to '+Number(r.Budget).toLocaleString()+' ETB':''}`,
-    extra:r=>[r.Details, r.Next_Reminder?'Reminder: '+r.Next_Reminder:'', r.Close_Reason?'Closed: '+r.Close_Reason:''].filter(Boolean).join(' · ') }
+    extra:r=>[r.Details, r.Next_Reminder?'Reminder: '+r.Next_Reminder:'', r.Close_Reason?'Closed: '+r.Close_Reason:''].filter(Boolean).join(' · ')
+  }
 };
-const OPTIONAL = ['Next_Followup','Source','Notes','Outcome','Floor'];
 
-let tab = 'Leads', data = {Products:[],Leads:[],Visits:[],Closings:[]}, editing = null, dash = null;
+const OPTIONAL = ['Next_Followup','Source','Notes','Outcome','Floor'];
+const REQ_OPT = ['Budget','Details','Next_Reminder','Close_Reason','Notes'];
+const isOpt = (t,k) => OPTIONAL.includes(k) || (t === 'Requests' && REQ_OPT.includes(k));
+
+let tab = 'Leads';
+let data = {Products:[],Leads:[],Visits:[],Closings:[],Requests:[]};
+let editing = null, dash = null;
+
+function plusDays(n){
+  const d = new Date(Date.now() + n*86400000);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
 
 function name(t, id){
   const x = data[t].find(r => String(r.ID) === String(id));
@@ -91,7 +118,8 @@ async function api(body){
     headers:{'Content-Type':'text/plain;charset=utf-8'},
     body: JSON.stringify({...body, initData: tg.initData})
   });
-  return res.json();
+  const txt = await res.text();
+  try { return JSON.parse(txt); } catch(e){ throw new Error('Bad reply: ' + txt.slice(0,150)); }
 }
 
 function denied(){
@@ -104,7 +132,8 @@ async function load(t){
   if (t === 'Dashboard') return loadDash();
   const r = await api({action:'list', tab:t});
   if (!r.ok){ if (r.error === 'unauthorized') return denied(); tg.showAlert(r.error); return; }
-  data[t] = r.rows; if (t === tab) render();
+  data[t] = r.rows;
+  if (t === tab) render();
 }
 
 async function loadDash(){
@@ -121,6 +150,7 @@ function render(){
   if (isD) return renderDash();
   const c = CFG[tab], q = $('search').value.toLowerCase();
   const rows = data[tab].filter(r => JSON.stringify(r).toLowerCase().includes(q)).reverse();
+  if (tab === 'Requests') rows.sort((a,b) => DONE.includes(a.Status) - DONE.includes(b.Status));
   $('list').innerHTML = rows.length ? rows.map(r =>
     `<div class="card" data-id="${esc(r.ID)}"><b>${esc(c.title(r))}</b><small>${esc(c.sub(r))}</small>${c.extra && c.extra(r) ? '<small>'+esc(c.extra(r))+'</small>' : ''}</div>`
   ).join('') : '<div class="empty">Nothing here yet. Tap +</div>';
@@ -141,6 +171,11 @@ function renderDash(){
   h += box('Stuck leads ('+dash.stuckTotal+')', dash.stuck.length
     ? dash.stuck.map(l => line(l.name+' · '+l.agent, l.reason)).join('')
     : '<div style="margin-top:6px;color:var(--hint)">None</div>');
+  if (dash.reqs){
+    h += box('Requests: '+dash.reqs.open+' open · '+dash.reqs.stuckTotal+' open 7+ days', dash.reqs.stuck.length
+      ? dash.reqs.stuck.map(r => line(r.name+' · '+r.agent, r.status+' since '+r.since)).join('')
+      : '<div style="margin-top:6px;color:var(--hint)">None stuck</div>');
+  }
   $('list').innerHTML = h;
 }
 
@@ -149,21 +184,48 @@ function drawTabs(){
     `<button class="${t===tab?'on':''}" data-t="${t}">${t==='Dashboard'?'Stats':t}</button>`).join('');
 }
 
+function optLabel(t, r){
+  return t === 'Leads' ? `${r.Name} · ${r.Phone}`
+    : `${r.Project} - ${r.Unit}${r.Floor!==''&&r.Floor!==undefined?' · Floor '+r.Floor:''} · ${r.Status}`;
+}
+
+function refField(k, t, v){
+  const x = v ? data[t].find(r => String(r.ID) === String(v)) : null;
+  return `<input type="hidden" name="${k}" value="${esc(v)}">
+  <input type="text" class="rs" data-k="${k}" data-t="${t}" autocomplete="off" placeholder="Search ${t==='Leads'?'name or phone':'project, unit or floor'}..." value="${esc(x ? optLabel(t,x) : '')}">
+  <div class="rl" id="rl_${k}"></div>`;
+}
+
+function refSearch(i){
+  const k = i.dataset.k, t = i.dataset.t, q = i.value.toLowerCase();
+  document.querySelector(`#fields input[name="${k}"]`).value = '';
+  const rows = data[t].filter(r => optLabel(t,r).toLowerCase().includes(q)).slice(0,8);
+  $('rl_'+k).innerHTML = rows.length
+    ? rows.map(r => `<div class="ro" data-id="${esc(r.ID)}" data-label="${esc(optLabel(t,r))}">${esc(optLabel(t,r))}</div>`).join('')
+    : '<div class="ro" style="color:var(--hint)">No match</div>';
+}
+
+function agentList(){
+  const names = [...new Set(data.Requests.map(r => r.Agent_Name).filter(Boolean))];
+  return `<datalist id="agl">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+
 async function openForm(rec){
-  const need = CFG[tab].fields.filter(f => f[1] === 'ref').map(f => f[2]);
-  for (const t of need) await load(t);
-  const missing = need.find(t => !data[t].length);
+  const refs = CFG[tab].fields.filter(f => f[1] === 'ref');
+  for (const f of refs) await load(f[2]);
+  const missing = refs.map(f => f[2]).find(t => !data[t].length);
   if (missing){ tg.showAlert('Add at least one ' + (missing === 'Leads' ? 'lead' : 'product') + ' first.'); return; }
   editing = rec || null;
   const c = CFG[tab];
   $('ftitle').textContent = (rec ? 'Edit ' : 'New ') + tab.replace(/s$/,'');
   $('fields').innerHTML = c.fields.map(([k,t,o]) => {
-    const v = rec ? rec[k] : '';
-    const REQ_OPT = ['Budget','Details','Next_Reminder','Close_Reason','Notes'];
+    let v = rec ? rec[k] : '';
+    if (!rec && tab === 'Requests' && k === 'Next_Reminder') v = plusDays(2);
+    const req = isOpt(tab,k) ? '' : 'required';
     let input;
     if (t === 'select') input = `<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
     else if (t === 'ref') input = refField(k, o, v);
-    else if (k === 'Agent_Name') input = `<input name="Agent_Name" list="agl" value="${esc(v)}" ${req}><datalist id="agl">${[...new Set(data.Requests.map(r=>r.Agent_Name).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+    else if (k === 'Agent_Name') input = `<input name="Agent_Name" list="agl" value="${esc(v)}" ${req}>${agentList()}`;
     else if (t === 'textarea') input = `<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
     else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
     return `<label>${k.replace(/_/g,' ')}${input}</label>`;
@@ -175,24 +237,9 @@ async function openForm(rec){
   });
   $('modal').style.display = 'block';
 }
-function optLabel(t, r){
-  return t === 'Leads' ? `${r.Name} · ${r.Phone}`
-    : `${r.Project} - ${r.Unit}${r.Floor!==''&&r.Floor!==undefined?' · Floor '+r.Floor:''} · ${r.Status}`;
-}
-function refField(k, t, v){
-  const x = v ? data[t].find(r => String(r.ID) === String(v)) : null;
-  return `<input type="hidden" name="${k}" value="${esc(v)}">
-  <input type="text" class="rs" data-k="${k}" data-t="${t}" autocomplete="off" placeholder="Search ${t==='Leads'?'name or phone':'project, unit or floor'}..." value="${esc(x ? optLabel(t,x) : '')}">
-  <div class="rl" id="rl_${k}"></div>`;
-}
-function refSearch(i){
-  const k = i.dataset.k, t = i.dataset.t, q = i.value.toLowerCase();
-  document.querySelector(`#fields input[name="${k}"]`).value = '';
-  const rows = data[t].filter(r => optLabel(t,r).toLowerCase().includes(q)).slice(0,8);
-  $('rl_'+k).innerHTML = rows.length
-    ? rows.map(r => `<div class="ro" data-id="${esc(r.ID)}" data-label="${esc(optLabel(t,r))}">${esc(optLabel(t,r))}</div>`).join('')
-    : '<div class="ro" style="color:var(--hint)">No match</div>';
-}
+
+const closeForm = () => { $('modal').style.display = 'none'; };
+
 $('fields').addEventListener('input', e => { if (e.target.classList.contains('rs')) refSearch(e.target); });
 $('fields').addEventListener('focusin', e => { if (e.target.classList.contains('rs')) refSearch(e.target); });
 $('fields').addEventListener('click', e => {
@@ -203,7 +250,6 @@ $('fields').addEventListener('click', e => {
   document.querySelector(`#fields input.rs[data-k="${k}"]`).value = o.dataset.label;
   box.innerHTML = '';
 });
-const closeForm = () => { $('modal').style.display = 'none'; };
 
 $('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; drawTabs(); render(); load(t); };
 $('search').oninput = render;
@@ -213,9 +259,11 @@ $('list').onclick = e => {
   const card = e.target.closest('.card'); if (!card) return;
   openForm(data[tab].find(r => String(r.ID) === card.dataset.id));
 };
+
 $('form').onsubmit = async e => {
   e.preventDefault();
-  const bad = [...document.querySelectorAll('#fields input.rs')].find(i => !document.querySelector(`#fields input[name="${i.dataset.k}"]`).value);
+  const bad = [...document.querySelectorAll('#fields input.rs')].find(i =>
+    !document.querySelector(`#fields input[name="${i.dataset.k}"]`).value);
   if (bad){ tg.showAlert('Pick a result from the search list.'); return; }
   const d = {}; new FormData($('form')).forEach((v,k) => d[k] = v);
   $('save').disabled = true; $('save').textContent = 'Saving...';
@@ -224,13 +272,13 @@ $('form').onsubmit = async e => {
                       : await api({action:'add', tab, data:d});
     if (!r.ok) tg.showAlert(r.error);
     else { closeForm(); await load(tab); }
-  } catch(err){ tg.showAlert('Network error. Try again.'); }
+  } catch(err){ tg.showAlert('Error: ' + err.message); }
   $('save').disabled = false; $('save').textContent = 'Save';
 };
 
 drawTabs();
 if (!tg.initData) denied();
-else { load('Products'); load('Visits'); load('Closings'); load('Leads'); }
+else { load('Products'); load('Visits'); load('Closings'); load('Leads'); load('Requests'); }
 </script>
 </body>
 </html>
