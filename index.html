@@ -69,6 +69,10 @@ const CFG = {
     title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
   Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
     title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
+  Requests:{ fields:[['Agent_Name','text'],['Unit_Type','select',['Any',...UNIT_TYPES]],['Budget','number'],['Location','text'],['Details','textarea'],['Status','select',REQ_ST],['Next_Reminder','date'],['Close_Reason','text'],['Notes','textarea']],
+    title:r=>`${r.Unit_Type||'Request'}${r.Location?' · '+r.Location:''}`,
+    sub:r=>`${r.Agent_Name||'?'} · ${r.Status}${r.Budget?' · up to '+Number(r.Budget).toLocaleString()+' ETB':''}`,
+    extra:r=>[r.Details, r.Next_Reminder?'Reminder: '+r.Next_Reminder:'', r.Close_Reason?'Closed: '+r.Close_Reason:''].filter(Boolean).join(' · ') }
 };
 const OPTIONAL = ['Next_Followup','Source','Notes','Outcome','Floor'];
 
@@ -154,10 +158,11 @@ async function openForm(rec){
   $('ftitle').textContent = (rec ? 'Edit ' : 'New ') + tab.replace(/s$/,'');
   $('fields').innerHTML = c.fields.map(([k,t,o]) => {
     const v = rec ? rec[k] : '';
-    const req = OPTIONAL.includes(k) ? '' : 'required';
+    const REQ_OPT = ['Budget','Details','Next_Reminder','Close_Reason','Notes'];
     let input;
     if (t === 'select') input = `<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
     else if (t === 'ref') input = refField(k, o, v);
+    else if (k === 'Agent_Name') input = `<input name="Agent_Name" list="agl" value="${esc(v)}" ${req}><datalist id="agl">${[...new Set(data.Requests.map(r=>r.Agent_Name).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
     else if (t === 'textarea') input = `<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
     else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
     return `<label>${k.replace(/_/g,' ')}${input}</label>`;
