@@ -26,6 +26,8 @@ input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font-
 .row button.p{background:var(--btn);color:var(--btx)}
 .dc{background:var(--card);margin:8px 12px;padding:12px;border-radius:12px}
 .dl{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.rl{background:var(--card);border-radius:10px;margin-top:4px;max-height:220px;overflow:auto}
+.ro{padding:10px;border-bottom:1px solid var(--bg);color:var(--tx);font-size:15px}
 </style>
 </head>
 <body>
@@ -155,7 +157,7 @@ async function openForm(rec){
     const req = OPTIONAL.includes(k) ? '' : 'required';
     let input;
     if (t === 'select') input = `<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
-    else if (t === 'ref') input = `<select name="${k}" ${req}>${data[o].map(x=>`<option value="${esc(x.ID)}" ${x.ID==v?'selected':''}>${esc(name(o,x.ID))}</option>`).join('')}</select>`;
+    else if (t === 'ref') input = refField(k, o, v);
     else if (t === 'textarea') input = `<textarea name="${k}" rows="3">${esc(v)}</textarea>`;
     else input = `<input name="${k}" type="${t}" value="${esc(v)}" ${req}>`;
     return `<label>${k.replace(/_/g,' ')}${input}</label>`;
@@ -167,6 +169,34 @@ async function openForm(rec){
   });
   $('modal').style.display = 'block';
 }
+function optLabel(t, r){
+  return t === 'Leads' ? `${r.Name} · ${r.Phone}`
+    : `${r.Project} - ${r.Unit}${r.Floor!==''&&r.Floor!==undefined?' · Floor '+r.Floor:''} · ${r.Status}`;
+}
+function refField(k, t, v){
+  const x = v ? data[t].find(r => String(r.ID) === String(v)) : null;
+  return `<input type="hidden" name="${k}" value="${esc(v)}">
+  <input type="text" class="rs" data-k="${k}" data-t="${t}" autocomplete="off" placeholder="Search ${t==='Leads'?'name or phone':'project, unit or floor'}..." value="${esc(x ? optLabel(t,x) : '')}">
+  <div class="rl" id="rl_${k}"></div>`;
+}
+function refSearch(i){
+  const k = i.dataset.k, t = i.dataset.t, q = i.value.toLowerCase();
+  document.querySelector(`#fields input[name="${k}"]`).value = '';
+  const rows = data[t].filter(r => optLabel(t,r).toLowerCase().includes(q)).slice(0,8);
+  $('rl_'+k).innerHTML = rows.length
+    ? rows.map(r => `<div class="ro" data-id="${esc(r.ID)}" data-label="${esc(optLabel(t,r))}">${esc(optLabel(t,r))}</div>`).join('')
+    : '<div class="ro" style="color:var(--hint)">No match</div>';
+}
+$('fields').addEventListener('input', e => { if (e.target.classList.contains('rs')) refSearch(e.target); });
+$('fields').addEventListener('focusin', e => { if (e.target.classList.contains('rs')) refSearch(e.target); });
+$('fields').addEventListener('click', e => {
+  const o = e.target.closest('.ro'); if (!o || !o.dataset.id) return;
+  e.preventDefault();
+  const box = o.parentElement, k = box.id.slice(3);
+  document.querySelector(`#fields input[name="${k}"]`).value = o.dataset.id;
+  document.querySelector(`#fields input.rs[data-k="${k}"]`).value = o.dataset.label;
+  box.innerHTML = '';
+});
 const closeForm = () => { $('modal').style.display = 'none'; };
 
 $('tabs').onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; drawTabs(); render(); load(t); };
@@ -179,6 +209,8 @@ $('list').onclick = e => {
 };
 $('form').onsubmit = async e => {
   e.preventDefault();
+  const bad = [...document.querySelectorAll('#fields input.rs')].find(i => !document.querySelector(`#fields input[name="${i.dataset.k}"]`).value);
+  if (bad){ tg.showAlert('Pick a result from the search list.'); return; }
   const d = {}; new FormData($('form')).forEach((v,k) => d[k] = v);
   $('save').disabled = true; $('save').textContent = 'Saving...';
   try {
