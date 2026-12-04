@@ -68,7 +68,7 @@ const CFG = {
   Visits:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Visit_Date','date'],['Outcome','text']],
     title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Visit_Date}`, extra:r=>r.Outcome },
   Closings:{ fields:[['Lead_ID','ref','Leads'],['Product_ID','ref','Products'],['Down_Payment','number'],['Closing_Date','date']],
-    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() }
+    title:r=>name('Leads',r.Lead_ID), sub:r=>`${name('Products',r.Product_ID)} · ${r.Closing_Date}`, extra:r=>'Down payment: '+Number(r.Down_Payment).toLocaleString() },
   Requests:{ fields:[['Agent_Name','text'],['Unit_Type','select',['Any',...UNIT_TYPES]],['Budget','number'],['Location','text'],['Details','textarea'],['Status','select',REQ_ST],['Next_Reminder','date'],['Close_Reason','text'],['Notes','textarea']],
     title:r=>`${r.Unit_Type||'Request'}${r.Location?' · '+r.Location:''}`,
     sub:r=>`${r.Agent_Name||'?'} · ${r.Status}${r.Budget?' · up to '+Number(r.Budget).toLocaleString()+' ETB':''}`,
