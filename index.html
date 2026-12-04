@@ -162,8 +162,8 @@ async function openForm(rec){
   }).join('');
   document.querySelectorAll('#fields input[type=number]').forEach(i => { i.step = 'any'; });
   document.querySelectorAll('#fields input[type=tel]').forEach(i => {
-    i.pattern = '09[0-9]{8}'; i.maxLength = 10; i.inputMode = 'numeric';
-    i.placeholder = '09XXXXXXXX'; i.title = '10 digits starting with 09';
+    i.removeAttribute('pattern'); i.maxLength = 20; i.inputMode = 'tel';
+    i.placeholder = '09XXXXXXXX or +971…'; i.title = 'Local or international number';
   });
   $('modal').style.display = 'block';
 }
